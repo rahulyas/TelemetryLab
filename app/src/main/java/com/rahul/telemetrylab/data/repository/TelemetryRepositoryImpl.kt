@@ -14,8 +14,8 @@ import android.content.ServiceConnection
 import android.content.ComponentName
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import com.rahul.telemetrylab.data.monitoring.JankStatsManager
-import com.rahul.telemetrylab.data.service.ComputeEngine
 import com.rahul.telemetrylab.data.service.TelemetryForegroundService
 import com.rahul.telemetrylab.domain.model.TelemetryData
 import com.rahul.telemetrylab.domain.repository.TelemetryRepository
@@ -61,25 +61,20 @@ class TelemetryRepositoryImpl @Inject constructor(
 
     override suspend fun stopTelemetry() {
         if (!_isRunning.value) return
-
-        // Stop data collection
         dataCollectionJob?.cancel()
         dataCollectionJob = null
 
-        // Unbind from service
         serviceConnection?.let { connection ->
             context.unbindService(connection)
             serviceConnection = null
         }
 
-        // Stop foreground service
         val serviceIntent = Intent(context, TelemetryForegroundService::class.java)
         context.stopService(serviceIntent)
 
         telemetryService = null
         _isRunning.value = false
 
-        // Reset data
         _telemetryData.value = TelemetryData()
         latencyHistory.clear()
     }
@@ -112,7 +107,6 @@ class TelemetryRepositoryImpl @Inject constructor(
 
                 val frameLatency = computeResult?.executionTimeMs?.toLong() ?: 0L
 
-                // Update latency history
                 if (frameLatency > 0) {
                     synchronized(latencyHistory) {
                         latencyHistory.add(frameLatency)
@@ -122,7 +116,6 @@ class TelemetryRepositoryImpl @Inject constructor(
                     }
                 }
 
-                // Calculate metrics
                 val avgLatency = synchronized(latencyHistory) {
                     if (latencyHistory.isNotEmpty()) {
                         latencyHistory.average().toLong()
@@ -132,8 +125,9 @@ class TelemetryRepositoryImpl @Inject constructor(
                 }
 
                 val jankPercentage = jankStatsManager.getJankPercentage()
+                Log.i("GetJankPercentage", "jankPercentage:- ${jankPercentage}")
                 val jankFrameCount = jankStatsManager.getJankFrameCount()
-                // Update telemetry data
+                Log.i("GetJankPercentage", "jankFrameCount:- ${jankFrameCount}")
                 _telemetryData.value = TelemetryData(
                     currentLatency = frameLatency,
                     averageLatency = avgLatency,
@@ -143,18 +137,8 @@ class TelemetryRepositoryImpl @Inject constructor(
                     computeLoad = computeResult?.computeLoad ?: 0
                 )
 
-                // Wait for next update (20Hz = 50ms intervals)
                 delay(50)
             }
         }
-    }
-
-    private suspend fun measureFrameLatency(): Long {
-        // This simulates measuring the actual compute work latency
-        // In a real implementation, this would be integrated with the compute engine results
-        val startTime = System.currentTimeMillis()
-
-        val endTime = System.currentTimeMillis()
-        return endTime - startTime
     }
 }

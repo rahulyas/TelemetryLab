@@ -22,11 +22,9 @@ class ComputeEngine @Inject constructor() {
     suspend fun performConvolution(computeLoad: Int): ComputeResult = withContext(Dispatchers.Default) {
         val startTime = System.nanoTime()
 
-        // Create 256x256 float array
         val inputArray = Array(256) { FloatArray(256) { Random.nextFloat() } }
         var resultArray = inputArray
 
-        // Perform N convolution passes based on compute load
         repeat(computeLoad) {
             resultArray = convolve2D(resultArray)
         }
@@ -34,7 +32,6 @@ class ComputeEngine @Inject constructor() {
         val endTime = System.nanoTime()
         val executionTime = (endTime - startTime) / 1_000_000.0 // Convert to milliseconds
 
-        // Calculate summary statistics - Fix flatten() issue
         val flatArray = mutableListOf<Float>()
         for (row in resultArray) {
             for (value in row) {

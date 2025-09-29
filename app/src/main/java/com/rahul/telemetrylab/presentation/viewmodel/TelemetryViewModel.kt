@@ -12,12 +12,14 @@ import com.rahul.telemetrylab.domain.usecase.StopTelemetryUseCase
 import com.rahul.telemetrylab.domain.usecase.UpdateComputeLoadUseCase
 import com.rahul.telemetrylab.presentation.state.TelemetryUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -36,7 +38,6 @@ class TelemetryViewModel @Inject constructor(
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
 
     init {
-        // Monitor power save mode
         viewModelScope.launch {
             while (true) {
                 val isPowerSaveMode = powerManager.isPowerSaveMode
@@ -45,7 +46,6 @@ class TelemetryViewModel @Inject constructor(
             }
         }
 
-        // Collect telemetry data
         viewModelScope.launch {
             telemetryRepository.telemetryData.collect { data ->
                 _uiState.update { currentState ->
@@ -60,6 +60,8 @@ class TelemetryViewModel @Inject constructor(
             startTelemetryUseCase(_uiState.value.computeLoad)
             _uiState.update { it.copy(isRunning = true) }
             startFrameCounter()
+            startLoadSimulation(_uiState.value.computeLoad,_uiState.value.isPowerSaveMode)
+            //simulateUIWork()
         }
     }
 
@@ -77,7 +79,6 @@ class TelemetryViewModel @Inject constructor(
         } else {
             load
         }
-        Log.i("TVM", "updateComputeLoad:- $adjustedLoad ")
         viewModelScope.launch {
             updateComputeLoadUseCase(adjustedLoad)
             _uiState.update { it.copy(computeLoad = adjustedLoad) }
@@ -96,4 +97,40 @@ class TelemetryViewModel @Inject constructor(
             }
         }
     }
+
+    fun simulateUIWork() {
+        // Simulate some heavy UI work that could cause jank
+        viewModelScope.launch(Dispatchers.Main) {
+            // Force main thread work
+            val startTime = System.currentTimeMillis()
+            var sum = 0
+            for (i in 1..200_000_000) {
+                sum += i
+            }
+            val duration = System.currentTimeMillis() - startTime
+            Log.d("TelemetryViewModel", "UI work simulation took: ${duration}ms, sum: $sum")
+        }
+    }
+
+    fun startLoadSimulation(load: Int, isBatterySaver: Boolean) {
+        val frameRate = if (isBatterySaver) 10 else 20 // Hz
+        val periodMs = 1000L / frameRate
+
+        viewModelScope.launch(Dispatchers.Default) {
+            while (isActive) {
+                val startTime = System.currentTimeMillis()
+
+                // CPU-heavy work (load factor)
+                repeat(load) {
+                    var sum = 0L
+                    for (i in 1..100_000_00) { sum += i } // adjust loop size
+                }
+
+                val elapsed = System.currentTimeMillis() - startTime
+                val sleep = periodMs - elapsed
+                if (sleep > 0) delay(sleep)
+            }
+        }
+    }
+
 }
